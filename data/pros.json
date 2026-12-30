@@ -1,5 +1,5 @@
 {
-  "note": "Professional reference serves. Pro A and Pro B are PLACEHOLDER ESTIMATES (numbers only). Pros with source 'footage' were measured from real clips and have a 'motion' file for the side-by-side stick figure. Add more with: node tools/add-pro.mjs <analysis.json> \"Pro D\" --height 185 --view side. Never commit video files.",
+  "note": "Professional reference serves. Pro A, Pro B and Forehand Pro A are PLACEHOLDER ESTIMATES (numbers only). Pros with source 'footage' were measured from real clips and have a 'motion' file for the side-by-side stick figure. Add more with: node tools/add-pro.mjs <analysis.json> \"Pro D\" --height 185 --view side. Never commit video files.",
   "pros": [
     {
       "id": "Pro A",
@@ -99,6 +99,31 @@
       "level": "tour",
       "serves": 1,
       "notes": "Side-on clip slowed ~8x (worked out from the toss falling under gravity). Knee bend left out: read as 22 deg, likely under-read. Toss height not measured (top of toss out of shot)."
+    },
+    {
+      "id": "Forehand Pro A",
+      "stroke": "forehand",
+      "stance": "semi-open",
+      "hand": "right",
+      "view": "side",
+      "heightCm": null,
+      "source": "placeholder",
+      "metrics": {
+        "takeBack": 0.45,
+        "kneeFlex": 40,
+        "dropDepth": 0.35,
+        "contactFront": 0.35,
+        "contactHeight": 0.55,
+        "elbowContact": 155,
+        "swingSpeed": 7.0,
+        "headStill": 0.04,
+        "lowToHigh": 0.7,
+        "finishHeight": 0.15,
+        "weightTransfer": 0.12,
+        "flowSmoothness": -1.8,
+        "flowPause": 0,
+        "chainOrder": 3
+      }
     }
   ]
 }

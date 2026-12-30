@@ -160,6 +160,9 @@ button, select, input { font: inherit; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: #14100c; }
 @media (max-width: 1000px) { .compare-body { grid-template-columns: 1fr; } }
 
+/* stroke switch */
+.stroke-seg { align-self: stretch; }
+.stroke-seg button { flex: 1; padding: 8px 12px; font-size: 14px; }
 /* flow */
 .flow-chart .mark { stroke: var(--sand); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.7; }
 .flow-chart .mark-label { fill: var(--sand); font-size: 12px; font-family: var(--font-body); }

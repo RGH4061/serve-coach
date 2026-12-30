@@ -1,6 +1,6 @@
 # Serve Coach: accuracy roadmap
 
-Last updated: 16 November 2026 (analysis-0.3)
+Last updated: 30 December 2026 (analysis-0.3)
 
 This document lists where the measurements go wrong today, what each fix would cost, and the order to do them in. It is based on testing with a real professional serve: a 120 fps iPhone clip of a doubles pro, filmed front-on.
 
@@ -57,6 +57,14 @@ Effort: S = an afternoon, M = a few days, L = a week or more. Impact is on score
 - **Tennis-trained detectors.** Fine-tune the ball detector on tennis footage (TrackNet-style ball tracking is well established) and train a racquet model that finds the handle and tip, giving racquet angle as well as position.
 - **Accuracy test set.** 15–20 clips with hand-marked trophy, contact and toss-peak frames, plus a few hand-measured angles. Run it on every change and report the error in frames and degrees. This is how we'll know a change made things better rather than different.
 - **Two phones or iPhone LiDAR.** True 3D. Needs a native app or a sync step, so it's a later version.
+
+## Forehand (added 30 Dec)
+
+Forehand analysis uses the same tracking, scoring, flow and builder as the serve. It has been tested only on a computer-generated swing so far. Known gaps:
+
+- **References:** only one placeholder reference ("Forehand Pro A") until real pro forehands are added.
+- **Stance:** detection is reliable side-on only.
+- **Rotation:** hip and shoulder rotation can't be measured well on flat video, so take-back distance and weight transfer stand in for them.
 
 ## Suggested order
 

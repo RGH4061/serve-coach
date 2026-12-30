@@ -1,6 +1,6 @@
 # Serve Coach
 
-A web page that analyses a video of a tennis serve and compares its mechanics with professional servers.
+A web page that analyses a video of a tennis serve or forehand and compares its mechanics with professional players. Pick the stroke with the Serve / Forehand switch at the top of the sidebar.
 
 Live site: https://rgh4061.github.io/serve-coach/
 
@@ -25,6 +25,8 @@ Measurements use **H** (the player's height) as the unit, so players of differen
 | `css/style.css` | Styling |
 | `js/app.js` | Page logic: upload, frame stepping, drawing, results |
 | `js/detectors.js` | Loads and runs MediaPipe Pose and YOLO |
+| `js/strokes.js` | Everything that differs per stroke (measurements, phases, stances, key moments, wording) |
+| `js/forehand.js` | Forehand analysis: take-back, drop, contact, finish, stance and measurements |
 | `js/analysis.js` | Serve measurements, pro comparison, pro matching, feedback (no browser code, so it can be tested) |
 | `js/dashboard.js` | Score ring, phase cards, progress chart |
 | `js/viewer.js` | Video panel, overlay drawing, timeline and trim |
@@ -38,7 +40,7 @@ Measurements use **H** (the player's height) as the unit, so players of differen
 | `docs/accuracy-roadmap.md` | Known error sources and planned accuracy improvements |
 | `data/pros.json` | Professional reference numbers (Pro A, Pro B, …) |
 | `models/yolo11n.onnx` | YOLO model file |
-| `tests/` | Tests (`node tests/analysis.test.mjs`, `node tests/ball-track.test.mjs`) |
+| `tests/` | Tests (`node tests/analysis.test.mjs`, `node tests/forehand.test.mjs`, `node tests/ball-track.test.mjs`) |
 
 ## Professional references
 
@@ -60,3 +62,13 @@ YOLO11 from Ultralytics is licensed under AGPL-3.0. That's fine for this open, p
 ## Running locally
 
 Any static web server works, for example `python3 -m http.server`, then open http://localhost:8000.
+
+## Forehand
+
+Film side-on, so the ball travels across the picture, with one forehand per clip from the take-back to the finish.
+
+- **Key moments:** take-back (hand furthest back), drop (hand lowest before the swing), contact (hand fastest, refined with the ball) and finish (hand highest after contact).
+- **Stance:** open, semi-open or neutral, from how far apart the feet are along the line of the shot at contact.
+- **Measurements:** take-back, knee bend, racquet drop, contact point in front of the hips, contact height, elbow at contact, hand speed, head movement, low-to-high swing, finish height, weight transfer, plus the same flow measures as the serve.
+
+Forehand references are separate from serve references (`"stroke": "forehand"` in `data/pros.json`). "Forehand Pro A" is a placeholder estimate until real forehands are added through the reference builder.

@@ -17,6 +17,11 @@
       </div>
       <p class="side-foot"><a class="side-link" href="./">← Back to Serve analysis</a></p>
 
+      <div class="seg stroke-seg" role="group" aria-label="Stroke for this pro" id="strokeSeg">
+        <button type="button" data-stroke="serve" aria-pressed="true">Serve</button>
+        <button type="button" data-stroke="forehand" aria-pressed="false">Forehand</button>
+      </div>
+
       <section class="side-block">
         <h2>Pro details</h2>
         <label class="field" for="proId">Alias (shown to users)
@@ -24,15 +29,11 @@
           <span class="field-note" id="idNote"></span>
         </label>
         <label class="field" for="stance">Stance
-          <select id="stance">
-            <option value="auto">Detect from first serve</option>
-            <option value="pinpoint">Pinpoint</option>
-            <option value="platform">Platform</option>
-          </select>
+          <select id="stance"></select>
         </label>
         <label class="field" for="hand">Hitting hand
           <select id="hand">
-            <option value="auto">Detect from first serve</option>
+            <option value="auto">Detect from first clip</option>
             <option value="right">Right-handed</option>
             <option value="left">Left-handed</option>
           </select>
@@ -62,8 +63,8 @@
         <h2>Video</h2>
         <label class="drop" for="file">
           <input type="file" id="file" accept="video/*">
-          <span class="drop-title" id="fileName">Choose a serve clip</span>
-          <span class="drop-sub">One serve per analysis. Add 3–5 serves per pro.</span>
+          <span class="drop-title" id="fileName">Choose a clip</span>
+          <span class="drop-sub">One stroke per analysis. Add 3–5 clips per pro.</span>
         </label>
         <label class="field" for="timeScale">Clip speed
           <select id="timeScale">
@@ -79,13 +80,13 @@
             <option value="240">240 frames/s (240 fps clips only, slow)</option>
           </select>
         </label>
-        <button type="button" id="analyse" class="primary" disabled>Analyse this serve</button>
+        <button type="button" id="analyse" class="primary" disabled>Analyse this clip</button>
         <div id="progressWrap" class="progress hidden"><div id="progressBar"></div></div>
         <p id="status" class="status" aria-live="polite">Fill in the pro's details, then choose a clip.</p>
       </section>
 
       <section class="side-block">
-        <h2>Serves added</h2>
+        <h2>Clips added</h2>
         <ol id="serveList" class="serve-list"><li class="muted-item">None yet</li></ol>
         <button type="button" id="save" class="primary" disabled>Download updated pros.json</button>
         <p class="field-note">Then in Finder, replace <b>data/pros.json</b> in your serve-coach folder with the downloaded file, and commit and push in GitHub Desktop.</p>
@@ -94,7 +95,7 @@
 
     <main class="workspace">
       <div class="banner">
-        <b>How it works:</b> choose a clip, trim it to one serve, analyse, check the key moments (fix them if needed), untick any measurement that looks wrong, then add the serve. Repeat for 3–5 serves. The pro's numbers are the average of the serves you added.
+        <b>How it works:</b> pick Serve or Forehand, choose a clip, trim it to one stroke, analyse, check the key moments (fix them if needed), untick any measurement that looks wrong, then add the clip. Repeat for 3–5 clips. The pro's numbers are the average of the clips you added.
       </div>
 
       <section class="panel video-panel" aria-label="Video">
@@ -109,7 +110,7 @@
         </div>
         <div class="key-jump" id="keyJump"></div>
         <div class="trim hidden" id="trimTools">
-          <span class="trim-title">Trim to the serve</span>
+          <span class="trim-title">Trim to one stroke</span>
           <button type="button" id="trimStart" class="ctrl">Set start here</button>
           <button type="button" id="trimEnd" class="ctrl">Set end here</button>
           <button type="button" id="trimClear" class="ghost">Reset</button>
@@ -117,9 +118,7 @@
         </div>
         <div class="trim hidden" id="keyTools">
           <span class="trim-title">Fix key moments</span>
-          <button type="button" class="ctrl" data-set="trophy">Trophy is here</button>
-          <button type="button" class="ctrl" data-set="tossPeak">Toss peak is here</button>
-          <button type="button" class="ctrl" data-set="contact">Contact is here</button>
+          <span id="fixButtons"></span>
           <button type="button" id="autoKeys" class="ghost">Back to automatic</button>
           <p class="trim-help">Step frame by frame with ◀ ▶ to the exact moment, then press the button. The measurements update straight away.</p>
         </div>
@@ -141,10 +140,10 @@
         </div>
       </section>
 
-      <section class="panel hidden" id="reviewPanel" aria-label="Review this serve">
+      <section class="panel hidden" id="reviewPanel" aria-label="Review this clip">
         <div class="section-head">
-          <h2>Check this serve</h2>
-          <button type="button" id="addServe" class="primary small">Add serve to pro</button>
+          <h2>Check this clip</h2>
+          <button type="button" id="addServe" class="primary small">Add clip to pro</button>
         </div>
         <p class="footnote" id="reviewInfo"></p>
         <table class="review">
@@ -157,7 +156,7 @@
         <div class="section-head"><h2 id="summaryTitle">Pro D so far</h2></div>
         <table class="review">
           <thead><tr><th>Measurement</th><th>Average</th><th>Serves</th><th>Spread</th></tr></thead>
-          <tbody id="avgRows"><tr><td colspan="4" class="muted-item">Add a serve to see the pro's numbers.</td></tr></tbody>
+          <tbody id="avgRows"><tr><td colspan="4" class="muted-item">Add a clip to see the pro's numbers.</td></tr></tbody>
         </table>
       </section>
     </main>

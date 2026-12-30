@@ -1,14 +1,15 @@
 // app.js
 // Wires the page together:
-//   sidebar options -> run the models frame by frame -> measure the serve -> draw the dashboard.
-// Before a video is analysed, the dashboard shows example results from a computer-generated serve.
+//   stroke + sidebar options -> run the models frame by frame -> measure the stroke -> dashboard.
+// Before a video is analysed, the dashboard shows example results from a computer-generated stroke.
 
-import { analyseServe, compareToPros, buildFeedback, ISSUES, exportMotion, pickPro } from './analysis.js';
+import { compareToPros, buildFeedback, exportMotion, pickPro } from './analysis.js';
+import { STROKES } from './strokes.js';
 import { createComparison } from './compare.js';
 import { processVideo, loadVideoFile, workSize, isPhone } from './pipeline.js';
 import { renderSummary, renderPhases, renderHistory, renderFlow } from './dashboard.js';
 import { createViewer } from './viewer.js';
-import { makeServe, FPS } from './synthetic.js';
+import { makeServe, makeForehand, FPS } from './synthetic.js';
 
 const $ = (id) => document.getElementById(id);
 const video = $('video');
@@ -19,6 +20,12 @@ let lastResult = null;  // the latest real analysis
 let shown = null;       // whichever result is on screen (example or real)
 let shownMotion = null; // that result's movement, for the stick-figure comparison
 const isPreview = Boolean(window.__PREVIEW);
+let videoLoaded = false; // a real clip is in the player (so switching stroke keeps it)
+
+// Which stroke is being analysed: 'serve' or 'forehand'. Remembered in this browser.
+let stroke = 'serve';
+try { stroke = STROKES[localStorage.getItem('stroke')] ? localStorage.getItem('stroke') : 'serve'; } catch { /* ignore */ }
+const SK = () => STROKES[stroke];
 
 const viewer = createViewer({
   video, canvas: $('overlay'), range: $('scrub'), markers: $('ticks'), keyJump: $('keyJump'), time: $('time'),
@@ -28,7 +35,7 @@ const viewer = createViewer({
 
 // ---------- breakdown detail level ----------
 const DETAIL_HELP = {
-  1: 'Simple: a plain-words verdict for each part of the serve.',
+  1: 'Simple: a plain-words verdict for each part of the stroke.',
   2: 'Intermediate: the main measurements, each against the pro range.',
   3: 'Pro depth: every measurement, each reference pro\'s value, scores and key-moment timings.',
 };
@@ -62,7 +69,7 @@ async function loadMotion(path) {
   return motionCache[path];
 }
 async function showComparison(r, motion) {
-  const choice = pickPro(refs, { stance: r.stance, view: r.view || 'side', hand: r.hand, heightCm: heightCm() });
+  const choice = pickPro(refs, { stroke: r.stroke || 'serve', stance: r.stance, view: r.view || 'side', hand: r.hand, heightCm: heightCm() });
   if (!choice || !motion || !motion.frames.length) { $('comparePanel').classList.add('hidden'); return; }
   const proMotion = typeof choice.pro.motion === 'object' ? choice.pro.motion : await loadMotion(choice.pro.motion);
   comparison.set(motion, proMotion, choice.pro.id);
@@ -70,11 +77,11 @@ async function showComparison(r, motion) {
   const p = choice.pro;
   $('compareNotes').innerHTML = `
     <h3>${p.id}</h3>
-    <p>${p.stance === 'pinpoint' ? 'Pinpoint' : 'Platform'} stance · ${p.hand}-handed${p.heightCm ? ` · ${p.heightCm} cm` : ''} · filmed ${p.view}-on</p>
+    <p>${(STROKES[p.stroke || 'serve'].stances[p.stance] || p.stance).split(' (')[0]} stance · ${p.hand}-handed${p.heightCm ? ` · ${p.heightCm} cm` : ''} · filmed ${p.view}-on</p>
     <p class="why">Picked because: ${choice.notes.join(' · ')}.</p>
     <ul>
       <li>Both figures are scaled to the same height, so you compare shape and timing, not size.</li>
-      <li>They are lined up on the trophy and contact moments, so a slower serve still matches up.</li>
+      <li>They are lined up on the ${STROKES[r.stroke || 'serve'].alignWords} moments, so a slower ${STROKES[r.stroke || 'serve'].noun} still matches up.</li>
       <li>Hitting arm is shown in orange. Use the timeline or Play above to move both together.</li>
     </ul>`;
   $('comparePanel').classList.remove('hidden');
@@ -102,13 +109,46 @@ $('trimEnd').addEventListener('click', () => {
 });
 $('trimClear').addEventListener('click', () => setTrim(null));
 
-// ---------- sidebar set-up ----------
-for (const [key, issue] of Object.entries(ISSUES)) {
-  const label = document.createElement('label');
-  label.className = 'issue';
-  label.innerHTML = `<input type="checkbox" id="issue-${key}" value="${key}"><span>${issue.label}</span>`;
-  $('issues').appendChild(label);
+// ---------- sidebar set-up for the chosen stroke ----------
+function buildStrokeOptions() {
+  const k = SK();
+  $('issues').innerHTML = '';
+  for (const [key, issue] of Object.entries(k.issues)) {
+    const label = document.createElement('label');
+    label.className = 'issue';
+    label.innerHTML = `<input type="checkbox" id="issue-${key}" value="${key}"><span>${issue.label}</span>`;
+    $('issues').appendChild(label);
+  }
+  $('stance').innerHTML = '<option value="auto">Detect automatically</option>' +
+    Object.entries(k.stances).map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+  const verb = `Analyse ${k.noun}`;
+  $('analyse').textContent = verb;
+  $('analyse2').textContent = verb;
+  $('aboutTitle').textContent = `About this ${k.noun}`;
+  $('trimTitle').textContent = `Trim to the ${k.noun}`;
+  $('dropSub').textContent = k.dropSub;
+  if (!videoLoaded) {
+    $('fileName').textContent = `Choose a ${k.noun} video`;
+    $('banner').innerHTML = `<b>Example results</b> from a computer-generated ${k.noun}. Upload your own video on the left to replace them.`;
+  }
+  $('tipsText').textContent = k.tips;
+  $('flowHelp').textContent = `${k.flowHelp} Follows the breakdown detail setting above.`;
+  document.querySelectorAll('#strokeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.stroke === stroke)));
 }
+document.querySelectorAll('#strokeSeg button').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.stroke === stroke) return;
+  stroke = b.dataset.stroke;
+  try { localStorage.setItem('stroke', stroke); } catch { /* ignore */ }
+  buildStrokeOptions();
+  lastResult = null;
+  showExample();
+  const h = loadHistory();
+  if (h.length) renderHistory($('history'), h);
+  if (videoLoaded) {
+    $('banner').classList.remove('hidden');
+    $('banner').innerHTML = `<b>Switched to ${SK().noun}.</b> Your clip is still loaded. Press Analyse ${SK().noun} to measure it as a ${SK().noun}. The results below are an example.`;
+  }
+}));
 // Player height: optional, remembered in this browser, used to show real distances.
 const heightCm = () => {
   const v = Number($('heightCm').value);
@@ -130,13 +170,16 @@ const ticked = () => [...document.querySelectorAll('#issues input:checked')].map
 // ---------- example dashboard (shown until a real video is analysed) ----------
 function showExample() {
   // Shift the stick figure so it sits in the middle of a smaller drawing area.
-  const move = (p) => p && { ...p, x: p.x - 250, y: p.y - 300 };
-  const frames = makeServe().map((f) => ({ ...f, pose: f.pose.map(move), ball: move(f.ball), racket: move(f.racket) }));
-  const r = analyseServe(frames, {});
-  // Nudge a few numbers so the example shows a typical club player rather than a perfect serve.
-  Object.assign(r.metrics, { kneeFlex: 41, contactHeight: 1.41, tossPlacement: 0.58, armExtension: 157, landing: 0.33 });
-  r.comparison = compareToPros(r, refs);
-  r.feedback = buildFeedback(r.comparison, ['net']);
+  const serve = stroke === 'serve';
+  const move = (p) => p && { ...p, x: p.x - (serve ? 250 : 220), y: p.y - 300 };
+  const frames = (serve ? makeServe() : makeForehand()).map((f) => ({ ...f, pose: f.pose.map(move), ball: move(f.ball), racket: move(f.racket) }));
+  const r = SK().analyse(frames, {});
+  // Nudge a few numbers so the example shows a typical club player rather than a perfect stroke.
+  Object.assign(r.metrics, serve
+    ? { kneeFlex: 41, contactHeight: 1.41, tossPlacement: 0.58, armExtension: 157, landing: 0.33 }
+    : { contactFront: 0.12, takeBack: 0.3, lowToHigh: 0.45, swingSpeed: 5.2, headStill: 0.09 });
+  r.comparison = compareToPros(r, refs, SK().metrics);
+  r.feedback = buildFeedback(r.comparison, [serve ? 'net' : 'late'], SK().issues);
   shown = r;
   shownMotion = exportMotion(frames, r);
   showComparison(r, shownMotion);
@@ -144,14 +187,14 @@ function showExample() {
   drawPhases();
   const weeks = [52, 57, 55, 63, r.comparison.overall];
   renderHistory($('history'), weeks.map((overall, i) => ({ overall, date: Date.now() - (weeks.length - 1 - i) * 7 * 864e5 })));
-  viewer.set({ mode: 'example', frames, keyFrames: r.keyFrames, width: 560, height: 640, duration: frames[frames.length - 1].t, step: 1 / FPS });
+  if (!videoLoaded) viewer.set({ mode: 'example', frames, keyFrames: r.keyFrames, keyLabels: SK().keyLabels, width: 560, height: 640, duration: frames[frames.length - 1].t, step: 1 / FPS });
   setRefNote();
 }
 
 function setRefNote() {
-  const placeholder = refs.pros.some((p) => p.source === 'placeholder');
+  const placeholders = refs.pros.filter((p) => p.source === 'placeholder' && (p.stroke || 'serve') === stroke).map((p) => p.id);
   $('refNote').textContent = (heightCm() ? `Distances use a player height of ${heightCm()} cm.` : 'H = player height (1.00 H is full height). Enter a height on the left to see cm and metres.') + ' Scoring score-0.1.' +
-    (placeholder ? ' Pro A and Pro B are placeholder estimates until real pro footage is processed.' : '');
+    (placeholders.length ? ` ${placeholders.join(' and ')} ${placeholders.length > 1 ? 'are placeholder estimates' : 'is a placeholder estimate'} until real pro footage is processed.` : '');
 }
 
 // ---------- choosing a video ----------
@@ -170,8 +213,10 @@ $('file').addEventListener('change', () => {
       const s = Math.min(1, workSize() / Math.max(video.videoWidth, video.videoHeight));
       work.width = Math.round(video.videoWidth * s);
       work.height = Math.round(video.videoHeight * s);
-      viewer.set({ mode: 'live', width: work.width, height: work.height, duration: video.duration, step: 1 / Number($('rate').value) });
-      $('banner').innerHTML = '<b>Video loaded.</b> Trim it to the serve under the video, check the options, then press Analyse serve.';
+      videoLoaded = true;
+      viewer.set({ mode: 'live', width: work.width, height: work.height, duration: video.duration, step: 1 / Number($('rate').value), keyLabels: SK().keyLabels });
+      $('banner').classList.remove('hidden');
+      $('banner').innerHTML = `<b>Video loaded.</b> Trim it to the ${SK().noun} under the video, check the options, then press Analyse ${SK().noun}.`;
       $('trimTools').classList.remove('hidden');
       $('comparePanel').classList.add('hidden');
       setTrim(null);
@@ -202,16 +247,17 @@ $('analyse').addEventListener('click', async () => {
       start: trim ? trim.start : 0,
       end: trim ? trim.end : video.duration,
       rate: Number($('rate').value),
+      stroke,
       onFrame: (f) => viewer.drawFrame(f),
       onProgress: (i, total) => {
         $('progressBar').style.width = `${(i / total) * 100}%`;
         setStatus(`Analysing frame ${i} of ${total}…`);
       },
     });
-    const r = analyseServe(frames, { hand: $('hand').value, stance: $('stance').value, timeScale: Number($('timeScale').value), heightCm: heightCm(), view: $('view').value });
+    const r = SK().analyse(frames, { hand: $('hand').value, stance: $('stance').value, timeScale: Number($('timeScale').value), heightCm: heightCm(), view: $('view').value });
     r.issues = ticked();
-    r.comparison = compareToPros(r, refs);
-    r.feedback = buildFeedback(r.comparison, r.issues);
+    r.comparison = compareToPros(r, refs, SK().metrics);
+    r.feedback = buildFeedback(r.comparison, r.issues, SK().issues);
     r.date = new Date().toISOString();
     lastResult = shown = r;
     shownMotion = r.motion = exportMotion(frames, r);
@@ -219,7 +265,7 @@ $('analyse').addEventListener('click', async () => {
     renderSummary($('summary'), r);
     drawPhases();
     saveHistory(r);
-    viewer.set({ mode: 'live', frames, keyFrames: r.keyFrames, width: work.width, height: work.height, duration: video.duration, step: 1 / Number($('rate').value) });
+    viewer.set({ mode: 'live', frames, keyFrames: r.keyFrames, keyLabels: SK().keyLabels, width: work.width, height: work.height, duration: video.duration, step: 1 / Number($('rate').value) });
     viewer.setTrim(trim);
     $('banner').classList.add('hidden');
     setStatus('Done. Click the markers under the video to check each key moment.');
@@ -241,20 +287,22 @@ $('download').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify({ ...core, overall: comparison.overall }, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `serve-analysis-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `${lastResult.stroke || 'serve'}-analysis-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
 });
 
 // ---------- history (saved in this browser only, for now) ----------
-function loadHistory() {
+// All strokes share one store; each entry records its stroke (older entries are serves).
+function loadAllHistory() {
   try { return JSON.parse(localStorage.getItem('serveHistory') || '[]'); } catch { return []; }
 }
+function loadHistory() { return loadAllHistory().filter((e) => (e.stroke || 'serve') === stroke); }
 function saveHistory(r) {
-  let h = loadHistory();
-  h.push({ date: r.date, stance: r.stance, overall: r.comparison.overall, metrics: r.metrics });
-  h = h.slice(-50);
+  let h = loadAllHistory();
+  h.push({ date: r.date, stroke: r.stroke || 'serve', stance: r.stance, overall: r.comparison.overall, metrics: r.metrics });
+  h = h.slice(-100);
   try { localStorage.setItem('serveHistory', JSON.stringify(h)); } catch { /* storage unavailable */ }
-  renderHistory($('history'), h);
+  renderHistory($('history'), loadHistory());
 }
 
 function setStatus(msg) { $('status').textContent = msg; $('status2').textContent = msg; }
@@ -271,6 +319,7 @@ new MutationObserver(() => { $('analyse2').disabled = $('analyse').disabled; })
 if (isPhone()) $('rate').value = '30'; // phones are slower; 30 frames/s keeps analysis to a reasonable time
 (async () => {
   refs = window.__PROS || await fetch('data/pros.json').then((r) => r.json());
+  buildStrokeOptions();
   showExample();
   setDetail(detail);
   const h = loadHistory();

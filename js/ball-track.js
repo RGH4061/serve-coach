@@ -24,11 +24,18 @@ export function bodyScale(pose) {
 // The square to search (in analysis-canvas pixels), or null if we don't know where the player is.
 // Covers from the hips to well above the head, around the head and both hands, and includes
 // the predicted ball position if the tracker has one.
-export function searchRegion(pose, predicted, width, height) {
+// For a forehand (stroke 'forehand') it covers the whole body plus space either side,
+// where the incoming ball and the hitting zone are.
+export function searchRegion(pose, predicted, width, height, stroke = 'serve') {
   const H = bodyScale(pose);
   if (!H) return null;
-  const xs = [pose[NOSE].x, pose[L_WR].x, pose[R_WR].x];
-  const ys = [pose[NOSE].y - 1.0 * H, (pose[L_HIP].y + pose[R_HIP].y) / 2];
+  const ground = stroke !== 'serve';
+  const xs = ground
+    ? [pose[NOSE].x - 0.9 * H, pose[NOSE].x + 0.9 * H, pose[L_WR].x, pose[R_WR].x]
+    : [pose[NOSE].x, pose[L_WR].x, pose[R_WR].x];
+  const ys = ground
+    ? [pose[NOSE].y - 0.3 * H, (pose[L_AN].y + pose[R_AN].y) / 2]
+    : [pose[NOSE].y - 1.0 * H, (pose[L_HIP].y + pose[R_HIP].y) / 2];
   if (predicted) { xs.push(predicted.x); ys.push(predicted.y); }
   let x0 = Math.min(...xs) - 0.35 * H, x1 = Math.max(...xs) + 0.35 * H;
   let y0 = Math.min(...ys) - 0.15 * H, y1 = Math.max(...ys);
@@ -48,7 +55,9 @@ export function mergeCandidates(a, b) {
   return kept;
 }
 
-export function createBallTracker({ startConf = 0.15, keepConf = 0.05, maxMissSeconds = 0.25 } = {}) {
+// mode 'serve': the ball starts in the tossing hand. mode 'groundstroke': the ball arrives from
+// the other side of the court, so it can be first seen further from the player.
+export function createBallTracker({ startConf = 0.15, keepConf = 0.05, maxMissSeconds = 0.25, mode = 'serve' } = {}) {
   let hist = [];        // recent accepted sightings: { t, x, y }
   let lastSeenT = null;
   let prevT = null, frameDt = null; // time between analysed frames
@@ -101,9 +110,14 @@ export function createBallTracker({ startConf = 0.15, keepConf = 0.05, maxMissSe
     if (!pick && pose) {
       // (Re)start: a confident ball close to the player, at hand height or above (not on the ground).
       const hipY = (pose[L_HIP].y + pose[R_HIP].y) / 2;
+      const ankleY = (pose[L_AN].y + pose[R_AN].y) / 2;
       const cx = pose[NOSE].x;
+      const ok = mode === 'serve'
+        ? (c) => Math.abs(c.x - cx) < 1.0 * H && c.y < hipY && c.y > pose[NOSE].y - 2.0 * H
+        // In the air between head height and just above the ground (not lying on the court)
+        : (c) => Math.abs(c.x - cx) < 3.0 * H && c.y < ankleY - 0.1 * H && c.y > pose[NOSE].y - 0.8 * H;
       const near = candidates
-        .filter((c) => c.conf >= startConf && Math.abs(c.x - cx) < 1.0 * H && c.y < hipY && c.y > pose[NOSE].y - 2.0 * H)
+        .filter((c) => c.conf >= startConf && ok(c))
         .sort((a, b) => b.conf - a.conf);
       if (near.length) { pick = near[0]; if (hist.length) hist = []; }
     }

@@ -2,7 +2,7 @@
 // Draws the results dashboard: score ring, top fixes, phase cards with range gauges, progress chart.
 // It only builds HTML from an analysis result, so it works with real or example data.
 
-import { METRICS, PHASES } from './analysis.js';
+import { strokeOf } from './strokes.js';
 
 // Formats a measurement. Distances are stored in player heights (H); if we know the player's
 // real height, show them in centimetres or metres instead.
@@ -31,6 +31,8 @@ export function renderSummary(el, r) {
   const score = c.overall ?? 0;
   const circ = 2 * Math.PI * 52;
   const state = statusOf(c.overall);
+  const st_ = strokeOf(r);
+  const stanceName = (st_.stances[r.stance] || r.stance).split(' (')[0];
   const stanceNote = r.stance !== r.detectedStance ? `chosen · detected ${r.detectedStance}` : r.stanceUnsure ? 'detected · hard to tell from this angle, set it on the left' : 'detected';
   const quality = [
     ['Player', r.framesWithPlayer, r.framesWithPlayer >= 20],
@@ -39,19 +41,19 @@ export function renderSummary(el, r) {
   ];
   el.innerHTML = `
     <div class="score-row">
-      <svg class="ring ${state}" viewBox="0 0 120 120" role="img" aria-label="Serve score ${c.overall ?? 'not available'} out of 100">
+      <svg class="ring ${state}" viewBox="0 0 120 120" role="img" aria-label="${st_.label} score ${c.overall ?? 'not available'} out of 100">
         <circle class="ring-track" cx="60" cy="60" r="52"></circle>
         <circle class="ring-value" cx="60" cy="60" r="52" stroke-dasharray="${(score / 100) * circ} ${circ}" transform="rotate(-90 60 60)"></circle>
         <text x="60" y="55" class="ring-num">${c.overall ?? '–'}</text>
         <text x="60" y="84" class="ring-label">of 100</text>
       </svg>
       <div class="profile">
-        <p class="eyebrow">Serve score</p>
+        <p class="eyebrow">${st_.label} score</p>
         <div class="chips">
           <span class="tag">${r.hand === 'right' ? 'Right-handed' : 'Left-handed'}</span>
-          <span class="tag">${r.stance === 'pinpoint' ? 'Pinpoint' : 'Platform'} stance <small>${esc(stanceNote)}</small></span>
+          <span class="tag">${esc(stanceName)} stance <small>${esc(stanceNote)}</small></span>
         </div>
-        <p class="compared">Compared with ${c.comparedWith.map(esc).join(', ')} · ${esc(r.stance)} servers</p>
+        <p class="compared">Compared with ${c.comparedWith.map(esc).join(', ') || 'no pros yet'} · ${esc(stanceName.toLowerCase())} stance</p>
         <ul class="quality">
           ${quality.map(([name, n, ok]) => `<li class="${ok ? 'ok' : 'low'}"><span>${name}</span><b>${n}</b> frames</li>`).join('')}
         </ul>
@@ -64,7 +66,7 @@ export function renderSummary(el, r) {
           <strong>${esc(f.label)}</strong>
           <p>${esc(f.text)}</p>
           ${f.linked.length ? `<span class="linked">Linked to: ${f.linked.map(esc).join(', ')}</span>` : ''}
-        </li>`).join('') : '<li><strong>All measured areas are in the pro range.</strong><p>Film another serve from a different angle to check the rest.</p></li>'}
+        </li>`).join('') : '<li><strong>All measured areas are in the pro range.</strong><p>Film another ${st_.noun} from a different angle to check the rest.</p></li>'}
     </ol>`;
 }
 
@@ -87,7 +89,8 @@ export function renderPhases(el, comparison, heightCm, level = 2, result = null)
   const byPhase = {};
   for (const row of comparison.rows) (byPhase[row.def.phase] ||= []).push(row);
   const timing = level >= 3 && result ? timingStrip(result) : '';
-  el.innerHTML = timing + `<div class="phases">` + Object.entries(PHASES).map(([key, phase], i) => {
+  const phases = strokeOf(result || comparison).phases;
+  el.innerHTML = timing + `<div class="phases">` + Object.entries(phases).map(([key, phase], i) => {
     const all = byPhase[key] || [];
     const scored = all.filter((r) => r.status !== 'missing');
     const w = scored.reduce((a, r) => a + r.def.weight, 0);
@@ -148,10 +151,7 @@ function metricRow(row, heightCm, level) {
 function timingStrip(r) {
   const ts = r.timeScale || 1;
   const k = { ...(r.driveFrames || {}), ...r.keyFrames };
-  const items = [
-    ['loadBase', 'Load base'], ['pushStart', 'Push starts'], ['trophy', 'Trophy'],
-    ['tossPeak', 'Toss peak'], ['contact', 'Contact'], ['drivePeak', 'Highest point'],
-  ].filter(([key]) => Number.isFinite(k[key])).sort((a, b) => k[a[0]] - k[b[0]]);
+  const items = strokeOf(r).timing.filter(([key]) => Number.isFinite(k[key])).sort((a, b) => k[a[0]] - k[b[0]]);
   return `<div class="timing">${items.map(([key, label]) => {
     const dt = (k[key] - k.contact) / ts;
     return `<div><span>${label}</span><b>${key === 'contact' ? '0.00 s' : `${dt > 0 ? '+' : ''}${dt.toFixed(2)} s`}</b></div>`;
@@ -180,7 +180,7 @@ export function renderHistory(el, history) {
       ${change !== null ? `<div class="delta ${change >= 0 ? 'up' : 'down'}">${change >= 0 ? '▲' : '▼'} ${Math.abs(change)} since ${date(first.date)}</div>` : ''}
       <div class="muted">${n} scan${n > 1 ? 's' : ''}</div>
     </div>
-    <svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Serve score over time">
+    <svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Score over time">
       ${[0, 50, 100].map((v) => `<line class="grid" x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}"></line><text class="axis" x="${padL - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
       <path class="area" d="${area}"></path>
       <path class="line" d="${line}"></path>
@@ -219,7 +219,7 @@ function flowChart(c, heightCm, level) {
   const line = xs.map((x, i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
   const area = `${line} L${X(xMax).toFixed(1)},${Y(0)} L${X(xMin).toFixed(1)},${Y(0)} Z`;
   const unit = heightCm ? 'm/s' : 'H/s';
-  const names = [['bounce', 'Bounce'], ['start', 'Motion starts'], ['trophy', 'Trophy'], ['contact', 'Contact'], ['landing', 'Landing']];
+  const names = c.markNames || [['bounce', 'Bounce'], ['start', 'Motion starts'], ['trophy', 'Trophy'], ['contact', 'Contact'], ['landing', 'Landing']];
   let lastX = -1e9, row = 0;
   const marks = names.filter(([k]) => Number.isFinite(c.marks[k])).map(([k, label]) => {
     const x = X((c.marks[k] - t0) / ts);
@@ -246,5 +246,5 @@ function flowChart(c, heightCm, level) {
       ${chain}
       ${ticks.map((v) => `<text class="axis" x="${X(v)}" y="${Hc - 8}" text-anchor="middle">${v === 0 ? '0 s' : `${v > 0 ? '+' : ''}${v.toFixed(1)}`}</text>`).join('')}
     </svg>
-    <p class="footnote">Whole-body speed (${unit}) in real time, relative to contact. A smooth serve builds speed in one continuous wave into contact${c.pause ? '; the shaded band is your longest pause' : ''}.</p>`;
+    <p class="footnote">Whole-body speed (${unit}) in real time, relative to contact. A smooth stroke builds speed in one continuous wave into contact${c.pause ? '; the shaded band is your longest pause' : ''}.</p>`;
 }

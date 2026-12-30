@@ -19,18 +19,32 @@ export const J = {
 };
 
 // ---------- small maths helpers ----------
-const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const median = (arr) => {
+export const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const median = (arr) => {
   const s = arr.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   if (!s.length) return NaN;
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const percentile = (arr, q) => {
+export const percentile = (arr, q) => {
   const s = arr.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN;
 };
+// Player height in pixels from body segment lengths (shin, thigh, torso, neck) rather than
+// standing height, so it still works when the player is bent over. Ankle-to-nose is about 88%
+// of full height, hence the 1.136.
+export function playerHeightPx(frames) {
+  const P = (f, j) => f.pose[j];
+  const upright = frames.slice(0, Math.max(10, Math.round(frames.length * 0.9)));
+  const seg = (fn) => percentile(upright.map(fn), 0.75);
+  return 1.136 * (
+    seg((f) => (dist(P(f, J.lKnee), P(f, J.lAnkle)) + dist(P(f, J.rKnee), P(f, J.rAnkle))) / 2) +
+    seg((f) => (dist(P(f, J.lHip), P(f, J.lKnee)) + dist(P(f, J.rHip), P(f, J.rKnee))) / 2) +
+    seg((f) => dist(mid(P(f, J.lHip), P(f, J.rHip)), mid(P(f, J.lShoulder), P(f, J.rShoulder)))) +
+    seg((f) => dist(mid(P(f, J.lShoulder), P(f, J.rShoulder)), P(f, J.nose))));
+}
+
 // Angle at point b (in degrees) made by a-b-c. 180 = straight line.
 export function angleAt(a, b, c) {
   const v1 = { x: a.x - b.x, y: a.y - b.y };
@@ -40,7 +54,7 @@ export function angleAt(a, b, c) {
 }
 
 // Smooth joint positions over 3 neighbouring frames to reduce jitter.
-function smoothPoses(frames) {
+export function smoothPoses(frames) {
   return frames.map((f, i) => {
     if (!f.pose) return f;
     const group = [frames[i - 1], f, frames[i + 1]].filter((g) => g && g.pose);
@@ -151,13 +165,7 @@ export function analyseServe(rawFrames, options = {}) {
   // Measured from body segment lengths (shin, thigh, torso, neck) rather than standing height,
   // so it still works when the player is bent over bouncing the ball. Ankle-to-nose is about
   // 88% of full height, hence the 1.136.
-  const upright = frames.slice(0, Math.max(10, Math.round(n * 0.9)));
-  const seg = (fn) => percentile(upright.map(fn), 0.75);
-  const H = 1.136 * (
-    seg((f) => (dist(P(f, J.lKnee), P(f, J.lAnkle)) + dist(P(f, J.rKnee), P(f, J.rAnkle))) / 2) +
-    seg((f) => (dist(P(f, J.lHip), P(f, J.lKnee)) + dist(P(f, J.rHip), P(f, J.rKnee))) / 2) +
-    seg((f) => dist(mid(P(f, J.lHip), P(f, J.rHip)), mid(P(f, J.lShoulder), P(f, J.rShoulder)))) +
-    seg((f) => dist(mid(P(f, J.lShoulder), P(f, J.rShoulder)), P(f, J.nose))));
+  const H = playerHeightPx(frames);
 
   // 2. Which hand hits? The hitting wrist reaches higher (smaller y) than the tossing wrist.
   let hand = options.hand;
@@ -377,7 +385,9 @@ export function analyseServe(rawFrames, options = {}) {
   if (view !== 'side') for (const [k, def] of Object.entries(METRICS)) if (def.sideOnly) delete m[k];
 
   return {
-    version: 'analysis-0.3',
+    version: 'analysis-0.4',
+    stroke: 'serve',
+    alignKeys: ['trophy', 'contact'],
     hand, stance, detectedStance, dir, view, timeScale,
     // The back foot sliding up only shows clearly side-on, so treat the detected stance as a guess otherwise.
     stanceUnsure: view !== 'side' && (!options.stance || options.stance === 'auto'),
@@ -398,18 +408,21 @@ export function analyseServe(rawFrames, options = {}) {
 
 // ---------- comparing with professional references ----------
 // refs: the contents of data/pros.json
-export function compareToPros(result, refs) {
+// metrics: the measurement definitions for this stroke (serve by default).
+export function compareToPros(result, refs, metrics = METRICS) {
+  // Only pros of the same stroke count. Old entries without a stroke are serves.
+  const pool = refs.pros.filter((p) => (p.stroke || 'serve') === (result.stroke || 'serve'));
   // Compare with pros of the same stance, filmed from the same angle if we have any.
-  const sameStance = refs.pros.filter((p) => p.stance === result.stance);
+  const sameStance = pool.filter((p) => p.stance === result.stance);
   const sameView = sameStance.filter((p) => (p.view || 'side') === (result.view || 'side'));
-  const group = sameView.length ? sameView : sameStance.length ? sameStance : refs.pros;
+  const group = sameView.length ? sameView : sameStance.length ? sameStance : pool;
   const rows = [];
   let total = 0, weights = 0;
-  for (const [key, def] of Object.entries(METRICS)) {
+  for (const [key, def] of Object.entries(metrics)) {
     const value = result.metrics[key];
     // Use the closest group that has this measurement: same stance and angle, then same stance, then anyone.
     const has = (list) => list.filter((p) => Number.isFinite(p.metrics[key]));
-    const used = [group, sameStance, refs.pros].map(has).find((l) => l.length) || [];
+    const used = [group, sameStance, pool].map(has).find((l) => l.length) || [];
     const proVals = used.map((p) => p.metrics[key]);
     if (!Number.isFinite(value) || !proVals.length) {
       rows.push({ key, def, value: null, status: 'missing' });
@@ -436,15 +449,16 @@ export function compareToPros(result, refs) {
 }
 
 // Turns the comparison plus the ticked problems into coaching notes, most important first.
-export function buildFeedback(comparison, ticked = []) {
-  const flagged = new Set(ticked.flatMap((k) => (ISSUES[k] ? ISSUES[k].metrics : [])));
+export function buildFeedback(comparison, ticked = [], issues = ISSUES) {
+  const ISSUES_ = issues;
+  const flagged = new Set(ticked.flatMap((k) => (ISSUES_[k] ? ISSUES_[k].metrics : [])));
   const items = comparison.rows
     .filter((r) => r.status === 'close' || r.status === 'work')
     .map((r) => ({
       key: r.key,
       label: r.def.label,
       text: r.def[r.direction] || '',
-      linked: ticked.filter((k) => ISSUES[k] && ISSUES[k].metrics.includes(r.key)).map((k) => ISSUES[k].label),
+      linked: ticked.filter((k) => ISSUES_[k] && ISSUES_[k].metrics.includes(r.key)).map((k) => ISSUES_[k].label),
       priority: (100 - r.score) * r.def.weight * (flagged.has(r.key) ? 2 : 1),
     }))
     .sort((a, b) => b.priority - a.priority);
@@ -461,8 +475,11 @@ export const MOTION_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
 export function exportMotion(frames, r) {
   const ts = r.timeScale || 1;
   const r1 = (v) => Math.round(v * 10) / 10;
-  const keep = frames.filter((f) => f.pose && f.t >= r.keyFrames.trophy - 2.5 * ts && f.t <= r.keyFrames.contact + 0.8 * ts);
+  const keys = r.alignKeys || ['trophy', 'contact'];
+  const before = (r.stroke || 'serve') === 'serve' ? 2.5 : 1.2; // serves: include the ball bounce
+  const keep = frames.filter((f) => f.pose && f.t >= r.keyFrames[keys[0]] - before * ts && f.t <= r.keyFrames.contact + 0.8 * ts);
   return {
+    stroke: r.stroke || 'serve', alignKeys: keys,
     hand: r.hand, stance: r.stance, view: r.view || 'side', dir: r.dir, timeScale: ts,
     H: r.playerHeightPx, groundY: r.groundY, anchorX: r.anchorX, keyFrames: r.keyFrames,
     frames: keep.map((f) => ({
@@ -475,8 +492,8 @@ export function exportMotion(frames, r) {
 
 // Choose the pro to show next to the player. Most important first: same stance, same camera
 // angle, similar height, same hitting hand. Returns the pro and the reasons for the choice.
-export function pickPro(refs, { stance, view = 'side', hand, heightCm }) {
-  const options = refs.pros.filter((p) => p.motion);
+export function pickPro(refs, { stroke = 'serve', stance, view = 'side', hand, heightCm }) {
+  const options = refs.pros.filter((p) => p.motion && (p.stroke || 'serve') === stroke);
   if (!options.length) return null;
   const cost = (p) =>
     (p.stance === stance ? 0 : 100) +
@@ -494,13 +511,15 @@ export function pickPro(refs, { stance, view = 'side', hand, heightCm }) {
 
 // Lines up two serves by their key moments, so both figures reach the trophy and contact
 // together even if one serve is faster. Returns the pro's time for the player's time t.
+// (Serves line up on trophy and contact; forehands on the end of the take-back and contact.)
 export function alignTime(t, you, pro) {
+  const [a, b] = you.alignKeys || ['trophy', 'contact'];
   const yk = you.keyFrames, pk = pro.keyFrames;
   const ys = you.timeScale || 1, ps = pro.timeScale || 1;
-  if (t <= yk.trophy) return pk.trophy - ((yk.trophy - t) / ys) * ps;
-  if (t >= yk.contact) return pk.contact + ((t - yk.contact) / ys) * ps;
-  const k = (t - yk.trophy) / (yk.contact - yk.trophy || 1);
-  return pk.trophy + k * (pk.contact - pk.trophy);
+  if (t <= yk[a]) return pk[a] - ((yk[a] - t) / ys) * ps;
+  if (t >= yk[b]) return pk[b] + ((t - yk[b]) / ys) * ps;
+  const k = (t - yk[a]) / (yk[b] - yk[a] || 1);
+  return pk[a] + k * (pk[b] - pk[a]);
 }
 
 // Turns a motion frame into body-relative coordinates: units of player height, feet at 0,
@@ -522,9 +541,9 @@ export function motionFrameAt(motion, t) {
 // ---------- building a pro reference from several serves ----------
 // Averages the measurements the builder kept for each serve. A measurement only counts for a
 // serve if it was measured and not switched off.
-export function averageServes(serves) {
+export function averageServes(serves, metrics = METRICS) {
   const out = {};
-  for (const key of Object.keys(METRICS)) {
+  for (const key of Object.keys(metrics)) {
     const vals = serves.filter((s) => s.keep[key] && Number.isFinite(s.result.metrics[key])).map((s) => s.result.metrics[key]);
     if (vals.length) out[key] = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000;
   }
@@ -564,7 +583,7 @@ export function sparc(speed, fs, fMax = 10, ampTh = 0.05) {
   return -arc;
 }
 
-function analyseFlow({ frames, P, S, H, groundY, timeScale, tossUpIdx, trophyIdx, contactIdx, touch, contact }) {
+export function analyseFlow({ frames, P, S, H, groundY, timeScale, tossUpIdx, trophyIdx, contactIdx, touch, contact }) {
   const n = frames.length;
   const JOINTS = MOTION_JOINTS;
   const realDt = (a, b) => (frames[b].t - frames[a].t) / timeScale;

@@ -18,17 +18,22 @@
         <span class="version">v0.4</span>
       </div>
 
+      <div class="seg stroke-seg" role="group" aria-label="Stroke to analyse" id="strokeSeg">
+        <button type="button" data-stroke="serve" aria-pressed="true">Serve</button>
+        <button type="button" data-stroke="forehand" aria-pressed="false">Forehand</button>
+      </div>
+
       <section class="side-block">
         <h2>Video</h2>
         <label class="drop" for="file">
           <input type="file" id="file" accept="video/*">
           <span class="drop-title" id="fileName">Choose a serve video</span>
-          <span class="drop-sub">One serve, side-on, whole body and toss in shot</span>
+          <span class="drop-sub" id="dropSub">One serve, side-on, whole body and toss in shot</span>
         </label>
       </section>
 
       <section class="side-block">
-        <h2>About this serve</h2>
+        <h2 id="aboutTitle">About this serve</h2>
         <label class="field" for="hand">Hitting hand
           <select id="hand">
             <option value="auto">Detect automatically</option>
@@ -83,7 +88,7 @@
 
       <details class="tips">
         <summary>How to film a good clip</summary>
-        <p>Put your phone on a tripod or fence, side-on, 4–6 metres away. Keep your whole body and the top of the toss in frame. Use slow motion (120 or 240 fps) if you can, and a plain background behind the toss so the ball is easy to spot.</p>
+        <p id="tipsText">Put your phone on a tripod or fence, side-on, 4–6 metres away. Keep your whole body and the top of the toss in frame. Use slow motion (120 or 240 fps) if you can, and a plain background behind the toss so the ball is easy to spot.</p>
         <p>If an iPhone video won't load, set Settings › Camera › Formats to "Most Compatible", or use Safari.</p>
       </details>
 
@@ -109,7 +114,7 @@
           </div>
           <div class="key-jump" id="keyJump"></div>
           <div class="trim hidden" id="trimTools">
-            <span class="trim-title">Trim to the serve</span>
+            <span class="trim-title" id="trimTitle">Trim to the serve</span>
             <button type="button" id="trimStart" class="ctrl">Set start here</button>
             <button type="button" id="trimEnd" class="ctrl">Set end here</button>
             <button type="button" id="trimClear" class="ghost">Reset</button>
@@ -172,11 +177,11 @@
         <div id="phases"></div>
       </section>
 
-      <section class="panel flow-panel" aria-label="Flow of the serve">
+      <section class="panel flow-panel" aria-label="Flow of the stroke">
         <div class="section-head">
           <div>
             <h2>Flow</h2>
-            <p class="detail-help">How smoothly the whole serve runs, from the last ball bounce to landing. Follows the breakdown detail setting above.</p>
+            <p class="detail-help" id="flowHelp">How smoothly the whole serve runs, from the last ball bounce to landing. Follows the breakdown detail setting above.</p>
           </div>
           <span class="pill" id="flowPill">–</span>
         </div>

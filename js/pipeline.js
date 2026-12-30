@@ -54,12 +54,12 @@ async function keepAwake() {
 
 // det: the detectors module. work: a canvas sized to the analysis resolution.
 // Returns one entry per analysed frame: { t, pose, ball, racket }.
-export async function processVideo({ video, work, det, start = 0, end = video.duration, rate = 60, onFrame, onProgress }) {
+export async function processVideo({ video, work, det, start = 0, end = video.duration, rate = 60, stroke = 'serve', onFrame, onProgress }) {
   const ctx = work.getContext('2d', { willReadFrequently: true });
   const step = 1 / rate;
   const total = Math.max(1, Math.floor((end - start) / step));
   const out = [];
-  const tracker = createBallTracker();
+  const tracker = createBallTracker({ mode: stroke === 'serve' ? 'serve' : 'groundstroke' });
   if (det.startRun) det.startRun();
   const k = work.width / (video.videoWidth || work.width); // native video pixels -> analysis pixels
   // iPhone Safari sometimes gives blank frames until the video has played once.
@@ -76,7 +76,7 @@ export async function processVideo({ video, work, det, start = 0, end = video.du
     // 2. Search again, zoomed in, where the ball should be: above the head, around the hands
     //    and where the tracker predicts. Uses the full-resolution video for extra detail.
     let zoom = { balls: [], rackets: [] };
-    const region = searchRegion(pose, tracker.predict(t), work.width, work.height);
+    const region = searchRegion(pose, tracker.predict(t), work.width, work.height, stroke);
     if (region) zoom = await det.detectRegion(video, region.x / k, region.y / k, region.size / k, region.size / k, k);
     // 3. Follow the one tossed ball from frame to frame.
     const ball = tracker.update(t, mergeCandidates(full.balls, zoom.balls), pose);

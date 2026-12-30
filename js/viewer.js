@@ -5,12 +5,12 @@
 
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24],
   [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32], [0, 11], [0, 12]];
-const KEYS = [['tossPeak', 'Toss peak'], ['trophy', 'Trophy'], ['contact', 'Contact']];
+const SERVE_KEYS = [['tossPeak', 'Toss peak'], ['trophy', 'Trophy'], ['contact', 'Contact']];
 
 export function createViewer(els) {
   const { video, canvas, range, markers, keyJump, time, play, back, fwd, speed, showPose, showBall, showRacket, trimShade } = els;
   const ctx = canvas.getContext('2d');
-  const s = { mode: 'example', frames: [], keyFrames: {}, t: 0, playing: false, duration: 1, step: 1 / 60, prev: null, trim: null, onFrame: null };
+  const s = { mode: 'example', frames: [], keyFrames: {}, t: 0, playing: false, duration: 1, step: 1 / 60, prev: null, trim: null, onFrame: null, keyLabels: SERVE_KEYS };
 
   const now = () => (s.mode === 'live' ? video.currentTime : s.t);
   function seek(t) {
@@ -66,7 +66,7 @@ export function createViewer(els) {
         ctx.beginPath(); ctx.arc(f.ball.x, f.ball.y, Math.max(f.ball.w / 2, lw * 3), 0, 7); ctx.fill();
       }
     }
-    const hit = KEYS.find(([k]) => s.keyFrames[k] !== null && s.keyFrames[k] !== undefined && Math.abs(s.keyFrames[k] - f.t) < s.step * 0.75);
+    const hit = s.keyLabels.find(([k]) => s.keyFrames[k] !== null && s.keyFrames[k] !== undefined && Math.abs(s.keyFrames[k] - f.t) < s.step * 0.75);
     if (hit) {
       ctx.font = `600 ${Math.round(canvas.height / 20)}px -apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
       ctx.fillStyle = '#dbe65c';
@@ -76,7 +76,7 @@ export function createViewer(els) {
 
   // Small marks on the timeline, plus a separate, easy-to-tap button for each key moment.
   function placeMarkers() {
-    const keys = KEYS.filter(([k]) => Number.isFinite(s.keyFrames[k])).sort((a, b) => s.keyFrames[a[0]] - s.keyFrames[b[0]]);
+    const keys = s.keyLabels.filter(([k]) => Number.isFinite(s.keyFrames[k])).sort((a, b) => s.keyFrames[a[0]] - s.keyFrames[b[0]]);
     markers.innerHTML = keys.map(([k]) => `<span class="tick" style="left:${(s.keyFrames[k] / s.duration) * 100}%"></span>`).join('');
     if (!keyJump) return;
     keyJump.innerHTML = keys.length
@@ -123,9 +123,10 @@ export function createViewer(els) {
 
   return {
     // mode 'example' (stick figure) or 'live' (real video)
-    set({ mode, frames = [], keyFrames = {}, width, height, duration, step }) {
+    set({ mode, frames = [], keyFrames = {}, width, height, duration, step, keyLabels }) {
       stop();
       Object.assign(s, { mode, frames, keyFrames, duration: duration || 1, step: step || s.step });
+      if (keyLabels) s.keyLabels = keyLabels;
       if (mode === 'example') this.setTrim(null);
       canvas.width = width; canvas.height = height;
       canvas.classList.toggle('solo', mode === 'example');
